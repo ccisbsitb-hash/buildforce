@@ -57,7 +57,9 @@ git push -u origin main
 | `SUPABASE_JWT_SECRET` | Only for older projects using the legacy HS256 JWT secret; leave empty otherwise |
 | `DATABASE_URL` | **Connect** button → *Transaction pooler* (port **6543**) — replace `[YOUR-PASSWORD]` |
 
-5. Put these values in `.env.local` on your computer (copy `.env.example`) and create the owner account:
+5. If you created the tables with the SQL Editor, nothing else is needed here: the owner account is created on the
+   website on the first visit (section 3). To use the command line instead, put these values in `.env.local` on your
+   computer (copy `.env.example`):
 
 ```bash
 npm install
@@ -72,7 +74,7 @@ npm run create-owner -- --username owner --password "YourStrongPassword" --name 
 ```
 
 Optional, to try the system with sample data first: `npm run db:seed`. Remove it all before going live with
-`npm run db:seed -- --wipe` (this deletes **all** company data and login accounts), then run `create-owner` again.
+`npm run db:seed -- --wipe` (this deletes **all** company data and login accounts), then open the site to create the owner account again.
 
 ---
 
@@ -92,6 +94,7 @@ DATABASE_URL
 AUTH_EMAIL_DOMAIN          accounts.buildforce.local  (never change after accounts exist)
 GITHUB_TOKEN               (optional; only for a private APK repository or rate limits)
 CORS_ORIGINS               (optional)
+SETUP_CODE                 (optional; a code you must type on the first-time setup page)
 ```
 
 4. **Deploy**. Open `https://<your-project>.vercel.app`, check `https://<your-project>.vercel.app/api/health`
@@ -99,6 +102,13 @@ CORS_ORIGINS               (optional)
 5. Optional: Project → Settings → **Domains** → add your own domain (HTTPS is automatic).
 
 Every push to `main` redeploys automatically.
+
+### Create the owner account (first visit)
+
+While the system has no Super Admin yet, the website opens a **Create owner account** page instead of the
+login page: enter the company name, your name, a username and a password. You are signed in right away, and the
+page never appears again. Do this right after deploying — or set `SETUP_CODE` in Vercel so nobody else can.
+(The command `npm run create-owner` still works as an alternative.)
 
 ### First-time setup inside the app (as owner)
 

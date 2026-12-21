@@ -13,7 +13,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const db = require('../server/lib/db');
 const T = require('../server/lib/time');
 const settingsLib = require('../server/lib/settings');
-const { admin, usernameToEmail } = require('../server/lib/supabase');
+const { admin, usernameToEmail, EMAIL_DOMAIN } = require('../server/lib/supabase');
 const codes = require('../server/services/codes');
 const att = require('../server/services/attendance');
 const payroll = require('../server/services/payroll');
@@ -26,7 +26,8 @@ let seed = 42;
 const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 
 async function wipe() {
-  const profiles = await db.many('SELECT id FROM profiles');
+  // every BuildForce login (also ones left over without a profile)
+  const profiles = await db.many(`SELECT id FROM profiles UNION SELECT id FROM auth.users WHERE email LIKE $1`, ['%@' + EMAIL_DOMAIN()]);
   for (const p of profiles) await admin().auth.admin.deleteUser(p.id).catch(() => {});
   await db.query(`TRUNCATE profiles, payroll_adjustments, cash_advance_payments, payroll_items, payroll, cash_advances, leave_requests, scan_logs,
     attendance, project_assignments, announcements, activity_logs, holidays, app_versions, company_settings, projects, employees RESTART IDENTITY CASCADE`);

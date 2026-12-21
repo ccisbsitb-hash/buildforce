@@ -124,7 +124,8 @@ npm run dev:supabase
 **Option B — Supabase cloud project:** copy `.env.example` to `.env.local` and fill in your project's values
 (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#2-supabase)).
 
-Then create the database, the owner account and (optionally) demo data:
+Then create the database and (optionally) demo data. The owner account can be created on the website itself:
+while no Super Admin exists, the site shows a **Create owner account** page (or use `npm run create-owner`).
 
 ```bash
 npm run db:setup

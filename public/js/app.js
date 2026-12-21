@@ -67,6 +67,7 @@ async function loadMe() { ctx.me = await API.get('/me'); }
 // ----------------------------------------------------------------- login
 function showLogin(msg) {
   if (ctx.cleanup) { try { ctx.cleanup(); } catch { /* ignore */ } ctx.cleanup = null; }
+  if (ctx.config.needsSetup) return showSetup();
   const c = ctx.config.company;
   const logo = c.logo_url ? `<img src="${esc(c.logo_url)}" alt="">` : `<div class="logo">${esc((c.name || 'B')[0])}</div>`;
   $('#app').innerHTML = `
@@ -118,6 +119,71 @@ function showLogin(msg) {
     }
   });
   $('#lu').focus();
+}
+
+// ----------------------------------------------------------------- first-time setup
+// Shown only while the system has no Super Admin yet: the owner creates their own account here.
+function showSetup() {
+  const c = ctx.config.company;
+  $('#app').innerHTML = `
+  <div class="login-page">
+    <div class="login-art">
+      <div class="stripe"></div>
+      <div>
+        <h1>Welcome! Let's set up<br>your system</h1>
+        <p>Create the <b>Super Admin / Owner</b> account. This page appears only once — after the owner account exists, everyone signs in normally.</p>
+        <ul><li>The owner can do everything: settings, admin accounts, payroll, reports, backup</li><li>After signing in, add admin accounts in Settings → Accounts &amp; Security</li><li>Add workers in Workers — each gets a QR code and barcode</li></ul>
+      </div>
+      <div class="small" style="color:#94a3b8">Asia/Manila time • ₱ PHP</div>
+    </div>
+    <div class="login-box">
+      <div class="login-card">
+        <h1 style="margin-bottom:4px">Create owner account</h1>
+        <p class="muted" style="margin-top:0">First-time setup — Super Admin</p>
+        <form id="setup-form" autocomplete="off">
+          <div class="field"><label for="sc">Company name</label><input id="sc" name="company_name" maxlength="150" value="${esc(c.name || '')}" placeholder="e.g. Dela Cruz Builders"></div>
+          <div class="field"><label for="sn">Your full name</label><input id="sn" name="full_name" maxlength="120" required placeholder="e.g. Juan Dela Cruz"></div>
+          <div class="field"><label for="su">Username</label><input id="su" name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" pattern="[A-Za-z0-9._\-]{3,40}" title="3-40 letters, numbers, dot, dash or underscore" placeholder="e.g. owner"><div class="hint small muted">You will sign in with this username (not an email).</div></div>
+          <div class="field"><label for="sp">Password</label><input id="sp" name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password"><div class="hint small muted">At least 8 characters.</div></div>
+          <div class="field"><label for="sp2">Confirm password</label><input id="sp2" name="password2" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></div>
+          ${ctx.config.setupCodeRequired ? '<div class="field"><label for="sk">Setup code</label><input id="sk" name="setup_code" required autocomplete="off"><div class="hint small muted">The SETUP_CODE value set in Vercel.</div></div>' : ''}
+          <label class="check"><input type="checkbox" id="showpw"> Show password</label>
+          <div id="setup-err"></div>
+          <button class="btn primary lg block" type="submit">Create owner account</button>
+        </form>
+      </div>
+    </div>
+  </div>`;
+  $('#showpw').addEventListener('change', (e) => { $('#sp').type = $('#sp2').type = e.target.checked ? 'text' : 'password'; });
+  $('#setup-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = formData(e.target);
+    const err = (m) => { $('#setup-err').innerHTML = `<div class="alert error">${esc(m)}</div>`; };
+    $('#setup-err').innerHTML = '';
+    if (d.password !== d.password2) return err('The two passwords do not match');
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true; btn.textContent = 'Creating account…';
+    try {
+      const r = await fetch('/api/setup/owner', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ company_name: d.company_name, full_name: d.full_name, username: d.username, password: d.password, setup_code: d.setup_code }) });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (r.status === 409 && /already exists/.test(out.error || '')) { ctx.config.needsSetup = false; return showLogin(out.error); }
+        throw new Error(out.error || 'Could not create the account');
+      }
+      ctx.config.needsSetup = false;
+      if (d.company_name) { ctx.config.company.name = d.company_name; document.title = `${d.company_name} — Attendance & Payroll`; }
+      await API.signIn(d.username, d.password);
+      await loadMe();
+      location.hash = '#/dashboard';
+      startApp();
+      toast('Owner account created. Welcome!', 'success');
+    } catch (ex) {
+      err(ex.message);
+      btn.disabled = false; btn.textContent = 'Create owner account';
+    }
+  });
+  $('#sn').focus();
 }
 
 // ----------------------------------------------------------------- shell
