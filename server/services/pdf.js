@@ -14,7 +14,8 @@ const NAVY = '#14213d', ORANGE = '#f97316', GRAY = '#6b7280', LIGHT = '#f3f4f6';
 const peso = (n) => '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function newDoc(opts = {}) {
-  const doc = new PDFDocument({ size: opts.size || 'A4', layout: opts.layout || 'portrait', margin: opts.margin ?? 36, bufferPages: true, info: { Title: opts.title || 'Report', Creator: 'BuildForce' } });
+  // font: start with our bundled font, so pdfkit never needs its built-in Helvetica file
+  const doc = new PDFDocument({ font: FONT, size: opts.size || 'A4', layout: opts.layout || 'portrait', margin: opts.margin ?? 36, bufferPages: true, info: { Title: opts.title || 'Report', Creator: 'BuildForce' } });
   doc.registerFont('R', FONT);
   doc.registerFont('B', FONT_BOLD);
   doc.font('R');

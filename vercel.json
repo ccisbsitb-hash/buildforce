@@ -4,7 +4,7 @@
   "buildCommand": "",
   "functions": {
     "api/index.js": {
-      "includeFiles": "server/assets/**",
+      "includeFiles": "{server/assets/**,node_modules/pdfkit/js/**}",
       "maxDuration": 30,
       "memory": 1024
     }
