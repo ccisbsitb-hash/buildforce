@@ -113,8 +113,8 @@ export function employeeForm(e, onSaved) {
       ${field('Deduction label', `<input name="deduction_label" maxlength="80" placeholder="e.g. SSS / PhilHealth / Pag-IBIG" value="${esc(e.deduction_label || '')}">`)}
       ${field('Notes', `<textarea name="notes" maxlength="2000">${esc(e.notes || '')}</textarea>`, { full: true })}
       ${isNew ? `<div class="form-section">Worker login (optional)</div>
-      ${field('Username', '<input name="account_username" maxlength="40" autocapitalize="none" placeholder="e.g. juan.delacruz">', { hint: 'Lets the worker view attendance and payslips' })}
-      ${field('Temporary password', `<input name="account_password" type="text" minlength="${getCtx().me.min_password_length}" placeholder="At least ${getCtx().me.min_password_length} characters">`)}` : ''}
+      ${field('Username', '<input name="account_username" maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="e.g. juan.delacruz">', { hint: 'Lets the worker view attendance and payslips' })}
+      ${field('Temporary password', `<input name="account_password" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" minlength="${getCtx().me.min_password_length}" placeholder="At least ${getCtx().me.min_password_length} characters">`)}` : ''}
     </form>`,
     foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="save">${isNew ? 'Register employee' : 'Save changes'}</button>`,
   });
@@ -135,6 +135,7 @@ export function employeeForm(e, onSaved) {
       saved = await API.post('/employees', { ...d, photo });
       toast(`${saved.full_name} registered as ${saved.employee_code}. QR code and barcode were generated.`, 'success', 5000);
       (saved.warnings || []).forEach((w) => toast(w, 'warn', 7000));
+      if (saved.account_username && d.account_password) showCredentials(saved.account_username, d.account_password.trim());
     } else {
       saved = await API.patch(`/employees/${e.id}`, d);
       if (photo) saved = await API.post(`/employees/${e.id}/photo`, { photo });
@@ -246,8 +247,8 @@ async function renderProfile(el, id) {
       ? `<p>Login username: <b>@${esc(e.account_username)}</b> ${e.account_active ? badge('active') : badge('inactive', 'Disabled')}</p>
          <div class="btn-group"><button class="btn" id="reset-pw">${icon('key')} Reset password</button><button class="btn" id="toggle-acct">${e.account_active ? 'Disable login' : 'Enable login'}</button></div>`
       : `<p class="muted">This worker has no login yet. With a login they can view their attendance, payslips, projects and announcements.</p>
-         <form id="acct-form" class="form-grid">${field('Username', `<input name="username" required maxlength="40" autocapitalize="none" value="${esc(e.employee_code.toLowerCase())}">`, { req: true })}
-         ${field('Temporary password', `<input name="password" required minlength="${ctx.me.min_password_length}">`, { req: true })}
+         <form id="acct-form" class="form-grid">${field('Username', `<input name="username" required maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" value="${esc(e.employee_code.toLowerCase())}">`, { req: true })}
+         ${field('Temporary password', `<input name="password" required minlength="${ctx.me.min_password_length}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">`, { req: true })}
          <div class="field full"><button class="btn primary" style="width:max-content">${icon('key')} Create login</button></div></form>`),
     hist: async () => {
       const rows = await API.get(`/employees/${id}/history`);
@@ -263,7 +264,7 @@ async function renderProfile(el, id) {
   };
   const bindAccount = () => {
     const f = $('#acct-form', el);
-    if (f) f.addEventListener('submit', (ev) => { ev.preventDefault(); busy(ev.submitter, async () => { await API.post(`/employees/${id}/account`, formData(f)); toast('Login account created. Give the username and password to the worker.', 'success', 6000); renderProfile(el, id); }); });
+    if (f) f.addEventListener('submit', (ev) => { ev.preventDefault(); busy(ev.submitter, async () => { const d = formData(f); const r = await API.post(`/employees/${id}/account`, d); renderProfile(el, id); showCredentials(r.username || d.username.trim().toLowerCase(), d.password.trim()); }); });
     const rp = $('#reset-pw', el);
     if (rp) rp.addEventListener('click', () => resetPasswordModal(e.account_id, e.account_username));
     const tg = $('#toggle-acct', el);
@@ -273,15 +274,31 @@ async function renderProfile(el, id) {
   show('info');
 }
 
+/** Show the exact sign-in details to hand to the worker (avoids typos when copying them). */
+export function showCredentials(username, password, title = 'Login account ready') {
+  const site = location.origin;
+  const m = modal({
+    title,
+    body: `<p class="muted" style="margin-top:0">Give these to the worker. They sign in at <b>${esc(site)}</b> or in the BuildForce Android app.</p>
+      <div class="cred-box"><div><span class="muted small">Username</span><b>${esc(username)}</b></div><div><span class="muted small">Password</span><b>${esc(password)}</b></div></div>
+      <p class="small muted">The password is case-sensitive. The username is typed without the “@”. The worker can change the password in My Profile.</p>`,
+    foot: '<button class="btn" id="copy">Copy</button><button class="btn primary" data-close>Done</button>',
+  });
+  $('#copy', m.el).addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(`Website: ${site}\nUsername: ${username}\nPassword: ${password}`); toast('Copied', 'success'); } catch { toast('Copy not available — write it down', 'warn'); }
+  });
+}
+
 export function resetPasswordModal(accountId, username) {
   const min = getCtx().me.min_password_length;
   const m = modal({
     title: `Reset password — @${username}`,
-    body: `<form id="rp" class="form-grid" style="grid-template-columns:1fr">${field('New password', `<input name="password" required minlength="${min}" type="text">`, { req: true, hint: `At least ${min} characters. Tell the user to change it after signing in.` })}</form>`,
+    body: `<form id="rp" class="form-grid" style="grid-template-columns:1fr">${field('New password', `<input name="password" required minlength="${min}" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">`, { req: true, hint: `At least ${min} characters. Tell the user to change it after signing in.` })}</form>`,
     foot: '<button class="btn" data-close>Cancel</button><button class="btn primary" id="go">Reset password</button>',
   });
   $('#go', m.el).addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
     const f = $('#rp', m.el); if (!f.reportValidity()) return;
-    await API.post(`/accounts/${accountId}/reset-password`, formData(f)); m.close(); toast('Password reset', 'success');
+    const d = formData(f);
+    await API.post(`/accounts/${accountId}/reset-password`, d); m.close(); showCredentials(username, d.password.trim(), 'Password reset');
   }));
 }

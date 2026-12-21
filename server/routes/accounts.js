@@ -22,7 +22,7 @@ function assertCanManageRole(req, role) {
 async function createAccount(req, { username, password, role, full_name, employee_id }) {
   assertCanManageRole(req, role);
   const sec = await settingsLib.get('security');
-  username = String(username || '').trim().toLowerCase();
+  username = String(username || '').trim().replace(/^@+/, '').toLowerCase();
   if (!/^[a-z0-9._-]{3,40}$/.test(username)) throw bad('Username: 3-40 letters, numbers, dot, dash or underscore');
   if (!password || password.length < sec.min_password_length) throw bad(`Password must be at least ${sec.min_password_length} characters`);
   if (password.length > 72) throw bad('Password is too long');

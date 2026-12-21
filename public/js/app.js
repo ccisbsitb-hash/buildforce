@@ -88,7 +88,7 @@ function showLogin(msg) {
         <p class="muted" style="margin-top:0">Use the username and password given by your administrator.</p>
         ${msg ? `<div class="alert info">${esc(msg)}</div>` : ''}
         <form id="login-form" autocomplete="on">
-          <div class="field"><label for="lu">Username</label><input id="lu" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" placeholder="e.g. juan"></div>
+          <div class="field"><label for="lu">Username</label><input id="lu" name="username" autocomplete="username" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. juan"></div>
           <div class="field"><label for="lp">Password</label><input id="lp" name="password" type="password" autocomplete="current-password" required></div>
           <label class="check"><input type="checkbox" id="showpw"> Show password</label>
           <div id="login-err"></div>

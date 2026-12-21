@@ -312,3 +312,6 @@ h4 { margin-bottom: 8px; }
   .stat { padding: 10px; gap: 8px; } .stat .ic { width: 34px; height: 34px; } .stat .ic svg { width: 18px; height: 18px; }
   .stat .v { font-size: 16px; }
 }
+.cred-box { display: grid; gap: 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 14px; }
+.cred-box > div { display: flex; flex-direction: column; gap: 2px; }
+.cred-box b { font-size: 20px; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--navy, #14213d); word-break: break-all; }

@@ -250,8 +250,8 @@ function newAccount(emps, existing, onDone) {
       ${field('Role', `<select name="role" id="role">${isSuper() ? '<option value="admin">Admin</option><option value="super_admin">Super Admin / Owner</option>' : ''}<option value="worker">Worker</option></select>`, { req: true })}
       <div class="field" id="empf">${'<label>Employee <span class="req">*</span></label>'}<select name="employee_id">${options(emps.filter((e) => !linked.has(e.id)), null, { blank: '— Select employee —', text: (e) => `${e.last_name}, ${e.first_name} (${e.employee_code})` })}</select></div>
       ${field('Full name', '<input name="full_name" required maxlength="120">', { req: true })}
-      ${field('Username', '<input name="username" required pattern="[A-Za-z0-9._\\-]{3,40}" autocomplete="off">', { req: true, hint: 'Used to sign in (no email needed)' })}
-      ${field('Temporary password', `<input name="password" required minlength="${min}" autocomplete="new-password">`, { req: true, hint: `At least ${min} characters` })}
+      ${field('Username', '<input name="username" required pattern="[A-Za-z0-9._\\-]{3,40}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">', { req: true, hint: 'Used to sign in (no email needed)' })}
+      ${field('Temporary password', `<input name="password" required minlength="${min}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`, { req: true, hint: `At least ${min} characters` })}
     </form>`,
     foot: '<button class="btn" data-close>Cancel</button><button class="btn primary" id="ok">Create account</button>',
   });
@@ -279,7 +279,7 @@ function editAccount(a, onDone) {
     title: `Edit account @${a.username}`,
     body: `<form id="ef" class="form-grid">
       ${field('Full name', `<input name="full_name" required maxlength="120" value="${esc(a.full_name)}">`, { req: true })}
-      ${field('Username', `<input name="username" required pattern="[A-Za-z0-9._\\-]{3,40}" value="${esc(a.username)}">`, { req: true })}
+      ${field('Username', `<input name="username" required pattern="[A-Za-z0-9._\\-]{3,40}" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(a.username)}">`, { req: true })}
       ${isSuper() ? field('Role', `<select name="role">${options([{ id: 'super_admin', name: 'Super Admin / Owner' }, { id: 'admin', name: 'Admin' }, ...(a.employee_id ? [{ id: 'worker', name: 'Worker' }] : [])], a.role)}</select>`, { hint: 'Changing roles is recorded as a permission change' }) : ''}
       <label class="check field"><input type="checkbox" name="is_active" ${a.is_active ? 'checked' : ''}> Account can sign in</label>
     </form>`,

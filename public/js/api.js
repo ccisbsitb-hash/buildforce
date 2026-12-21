@@ -17,10 +17,20 @@ export const getConfig = () => config;
 export const supabase = () => sb;
 
 export async function signIn(username, password) {
-  const u = username.trim().toLowerCase();
+  // Forgiving username: "@cw-0006", " Juan " and "CW-0006" all mean the same account.
+  const u = String(username || '').trim().replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+  if (!u) throw new Error('Enter your username');
   const email = u.includes('@') ? u : `${u}@${config.emailDomain}`;
-  const { error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Incorrect username or password' : error.message);
+  let { error } = await sb.auth.signInWithPassword({ email, password });
+  // Phone keyboards sometimes add a space before/after the password
+  if (error && error.message === 'Invalid login credentials' && password.trim() !== password) {
+    ({ error } = await sb.auth.signInWithPassword({ email, password: password.trim() }));
+  }
+  if (error) {
+    if (error.message === 'Invalid login credentials') throw new Error('Incorrect username or password. Check capital letters in the password, or ask the office to reset it.');
+    if (/rate limit|too many/i.test(error.message)) throw new Error('Too many sign-in attempts. Please wait a few minutes and try again.');
+    throw new Error(error.message);
+  }
 }
 export async function signOut() { try { await sb.auth.signOut(); } catch { /* ignore */ } }
 export async function token() {
@@ -96,18 +106,44 @@ export async function download(path, { method = 'GET', body, filename } = {}) {
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-/** Open a PDF in a new tab (for printing). Falls back to download if popups are blocked. */
+/** Phone/tablet browsers, or any browser without a PDF viewer (Chrome on Android cannot show a PDF opened in a new tab: it stays blank). */
+const mobileBrowser = () => navigator.pdfViewerEnabled === false || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+/**
+ * Open a PDF for viewing / printing.
+ *  - Android app: saved to Downloads/BuildForce and opened in the phone's PDF viewer.
+ *  - Phone browser: downloaded (open it from the notification or Downloads, then Print / Share).
+ *  - Computer: opened in a new tab (use the browser's Print button); downloaded if popups are blocked.
+ */
 export async function openPdf(path, { method = 'GET', body } = {}) {
-  if (nativeApp()) { // Android app: save to Downloads and open with the phone's PDF viewer
+  if (nativeApp()) {
     const r = await api(path, { method, body, raw: true });
     return saveNative(await r.blob(), fileName(r, 'document.pdf'));
   }
+  if (mobileBrowser()) {
+    const r = await api(path, { method, body, raw: true });
+    const name = fileName(r, 'document.pdf');
+    saveBlob(new Blob([await r.blob()], { type: 'application/pdf' }), name);
+    showNotice(`PDF downloaded: ${name}. Open it from the notification bar or the Downloads folder, then tap Print or Share.`);
+    return;
+  }
   const w = window.open('', '_blank');
+  if (w) { try { w.document.title = 'Loading PDF…'; w.document.body.innerHTML = '<p style="font:16px sans-serif;padding:24px">Preparing the PDF…</p>'; } catch { /* ignore */ } }
   try {
     const r = await api(path, { method, body, raw: true });
-    const url = URL.createObjectURL(await r.blob());
-    if (w) w.location = url; else { const a = document.createElement('a'); a.href = url; a.download = 'document.pdf'; a.click(); }
+    const name = fileName(r, 'document.pdf');
+    const blob = new Blob([await r.blob()], { type: 'application/pdf' });
+    if (w && !w.closed) w.location.href = URL.createObjectURL(blob);
+    else { saveBlob(blob, name); showNotice(`PDF downloaded: ${name}`); }
   } catch (e) { if (w) w.close(); throw e; }
+}
+function showNotice(msg) {
+  import('./ui.js').then((ui) => ui.toast(msg, 'success', 7000)).catch(() => {});
 }
 /** Fetch an authenticated image as an object URL */
 export async function imageUrl(path) {
