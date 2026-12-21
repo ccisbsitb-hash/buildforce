@@ -104,10 +104,16 @@ router.post('/id-cards', async (req, res) => {
   const rows = await db.many(`${LIST_SQL} WHERE e.id = ANY($1::bigint[]) ORDER BY e.last_name, e.first_name`, [d.employee_ids]);
   const company = await settingsLib.get('company');
   const employees = [];
+  const safe = async (what, fn) => { try { return await fn(); } catch (err) { console.error(`[id-cards] ${what}:`, err.message); return null; } };
   for (const e of rows) {
-    employees.push({ ...e, full_name: fullName(e), photo: await sb.downloadPhoto(e.photo_path), qr: await codes.qrPng(e.scan_code, 240), barcode: await codes.barcodePng(e.scan_code, { height: 9, scale: 2 }) });
+    employees.push({
+      ...e, full_name: fullName(e),
+      photo: await safe('photo', () => sb.downloadPhoto(e.photo_path)),
+      qr: await codes.qrPng(e.scan_code, 240),
+      barcode: await safe('barcode', () => codes.barcodePng(e.scan_code, { height: 9, scale: 2 })),
+    });
   }
-  await audit.log(req, 'employee.print_id', 'employee', null, `Printed ${employees.length} employee ID card(s)`);
+  await audit.log(req, 'employee.print_id', 'employee', null, `Printed ${employees.length} employee ID card(s)`).catch((err) => console.error('[id-cards] log:', err.message));
   sendFile(res, await pdf.idCards({ company, employees }), 'employee-id-cards.pdf', 'application/pdf');
 });
 

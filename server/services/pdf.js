@@ -256,7 +256,7 @@ async function idCards({ company, employees }) {
     doc.font('B').fontSize(7.5).fillColor(ORANGE).text(e.employee_code, x + 66, py + 33, { lineBreak: false });
     if (e.contact_number) doc.font('R').fontSize(6).fillColor(GRAY).text('Emergency: ' + (e.emergency_contact_number || e.contact_number), x + 66, py + 44, { width: cw - 140, lineBreak: false, ellipsis: true });
     doc.image(e.qr, x + cw - 70, py - 2, { fit: [64, 64] });
-    doc.image(e.barcode, x + 8, y + ch - 30, { fit: [cw - 16, 26], align: 'center' });
+    if (e.barcode) { try { doc.image(e.barcode, x + 8, y + ch - 30, { fit: [cw - 16, 26], align: 'center' }); } catch { /* ignore */ } }
   });
   if (!employees.length) doc.text('No employees selected.');
   return toBuffer(doc);

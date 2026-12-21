@@ -76,7 +76,13 @@ app.use((err, req, res, _next) => {
   else if (err.code === '23514') { status = 400; message = 'Invalid value: ' + (err.constraint || 'check failed'); }
   else if (err.code === '23P01') { status = 409; message = 'Duplicate payroll prevented: overlapping payroll period for the same worker.'; }
   else if (err.code === '22P02' || err.code === '22007' || err.code === '22008') { status = 400; message = 'Invalid input value'; }
-  if (status >= 500) { console.error('[api]', req.method, req.originalUrl, err); message = process.env.NODE_ENV === 'production' ? 'Something went wrong on the server. Please try again.' : message; }
+  if (status >= 500) { console.error('[api]', req.method, req.originalUrl, err); 
+    if (process.env.NODE_ENV === 'production') {
+      // Only the Super Admin sees the technical reason (helps fixing problems without opening server logs).
+      const why = req.user && req.user.role === 'super_admin' ? ` [${String(err.message || err).slice(0, 300)}]` : '';
+      message = 'Something went wrong on the server. Please try again.' + why;
+    }
+  }
   res.status(status).json({ error: message, details: err.details });
 });
 
