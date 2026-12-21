@@ -1,0 +1,19 @@
+{
+  "appId": "com.buildforce.attendance",
+  "appName": "BuildForce",
+  "webDir": "mobile/www",
+  "loggingBehavior": "none",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": [
+      "*"
+    ]
+  },
+  "android": {
+    "appendUserAgent": "BuildForceAndroid/1.0.0",
+    "allowMixedContent": true,
+    "backgroundColor": "#14213d",
+    "webContentsDebuggingEnabled": false
+  }
+}

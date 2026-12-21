@@ -1,0 +1,67 @@
+# Builds the signed Android APK and attaches it to a GitHub Release.
+# Trigger: push a tag like v1.0.1  (git tag v1.0.1 && git push origin v1.0.1)
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64   base64 of android/buildforce-release.jks   (base64 -w0 android/buildforce-release.jks)
+#   ANDROID_KEYSTORE_PASSWORD storePassword from android/keystore.properties
+#   ANDROID_KEY_ALIAS         keyAlias (buildforce)
+#   ANDROID_KEY_PASSWORD      keyPassword
+# Optional repository variable: BUILDFORCE_URL (your Vercel address, pre-filled on first launch)
+name: Android APK release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Check tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          V=$(node -p "require('./package.json').version")
+          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} does not match package.json version $V"; exit 1; }
+
+      - run: npm ci
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "Add the ANDROID_KEYSTORE_BASE64 secret first (see docs/APK_INSTALL.md)"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > android/buildforce-release.jks
+          printf 'storeFile=buildforce-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$STORE_PW" "$KEY_ALIAS" "$KEY_PW" > android/keystore.properties
+
+      - name: Build APK
+        env:
+          BUILDFORCE_URL: ${{ vars.BUILDFORCE_URL }}
+        run: bash scripts/build-apk.sh
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/buildforce.apk
+          generate_release_notes: true
