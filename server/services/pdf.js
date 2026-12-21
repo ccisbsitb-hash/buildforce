@@ -235,33 +235,149 @@ async function employeeProfile({ company, e, photo, qr, barcode }) {
 }
 
 /** Printable ID cards (CR80 size 85.6 x 54 mm), 8 per A4 page, front side with QR + barcode. */
+/**
+ * Employee ID cards — portrait CR80 size (54 × 85.6 mm), FRONT and BACK.
+ * Page 1: up to 9 fronts. Page 2: the matching backs, mirrored left↔right so that
+ * double-sided printing ("flip on long edge") lines each back up with its front.
+ * Without a duplex printer: print both pages, cut along the dotted lines, glue back to back, laminate.
+ */
 async function idCards({ company, employees }) {
-  const doc = newDoc({ title: 'Employee ID Cards', margin: 28 });
+  const doc = newDoc({ title: 'Employee ID Cards', margin: 0 });
   const logo = await fetchImage(company.logo_url);
-  const mm = 72 / 25.4, cw = 85.6 * mm, ch = 54 * mm, gap = 10;
-  const perRow = 2, perPage = 8;
-  employees.forEach((e, i) => {
-    if (i > 0 && i % perPage === 0) doc.addPage();
-    const n = i % perPage, col = n % perRow, row = Math.floor(n / perRow);
-    const x = doc.page.margins.left + col * (cw + gap) + 20, y = doc.page.margins.top + row * (ch + gap);
-    doc.roundedRect(x, y, cw, ch, 8).lineWidth(0.8).strokeColor('#9ca3af').stroke();
-    doc.save(); doc.roundedRect(x, y, cw, 26, 8).clip(); doc.rect(x, y, cw, 26).fill(NAVY); doc.restore();
-    doc.rect(x, y + 24, cw, 3).fill(ORANGE);
-    if (logo) { try { doc.image(logo, x + 6, y + 3, { fit: [20, 20] }); } catch { /* ignore */ } }
-    doc.font('B').fontSize(9).fillColor('white').text(company.name || 'Company', x + (logo ? 30 : 8), y + 8, { width: cw - 40, lineBreak: false, ellipsis: true });
-    const py = y + 32;
-    if (isPdfImage(e.photo)) { try { doc.image(e.photo, x + 8, py, { fit: [52, 52] }); } catch { /* ignore */ } }
-    else { doc.rect(x + 8, py, 52, 52).fill(LIGHT); doc.font('B').fontSize(18).fillColor(GRAY).text(initials(e.full_name), x + 8, py + 16, { width: 52, align: 'center' }); }
-    doc.font('B').fontSize(8.5).fillColor(NAVY).text(e.full_name, x + 66, py, { width: cw - 140, height: 22 });
-    doc.font('R').fontSize(7).fillColor('black').text(e.position_name || '', x + 66, py + 22, { width: cw - 140, lineBreak: false, ellipsis: true });
-    doc.font('B').fontSize(7.5).fillColor(ORANGE).text(e.employee_code, x + 66, py + 33, { lineBreak: false });
-    if (e.contact_number) doc.font('R').fontSize(6).fillColor(GRAY).text('Emergency: ' + (e.emergency_contact_number || e.contact_number), x + 66, py + 44, { width: cw - 140, lineBreak: false, ellipsis: true });
-    doc.image(e.qr, x + cw - 70, py - 2, { fit: [64, 64] });
-    if (e.barcode) { try { doc.image(e.barcode, x + 8, y + ch - 30, { fit: [cw - 16, 26], align: 'center' }); } catch { /* ignore */ } }
-  });
-  if (!employees.length) doc.text('No employees selected.');
+  const mm = 72 / 25.4, W = 54 * mm, H = 85.6 * mm, GAP = 8 * mm, COLS = 3, ROWS = 3, PER = COLS * ROWS;
+  const left = (doc.page.width - (COLS * W + (COLS - 1) * GAP)) / 2;
+  const top = (doc.page.height - (ROWS * H + (ROWS - 1) * GAP)) / 2;
+  const pos = (n, mirror) => {
+    const col = n % COLS, row = Math.floor(n / COLS);
+    return { x: left + (mirror ? COLS - 1 - col : col) * (W + GAP), y: top + row * (H + GAP) };
+  };
+  const firstPage = { v: true };
+  const newPage = () => { if (firstPage.v) firstPage.v = false; else doc.addPage({ size: 'A4', layout: 'portrait', margin: 0 }); };
+  for (let i = 0; i < Math.max(employees.length, 1); i += PER) {
+    const group = employees.slice(i, i + PER);
+    newPage(); pageNote(doc, 'FRONT — cut along the dotted lines');
+    group.forEach((e, n) => { const { x, y } = pos(n, false); cutMarks(doc, x, y, W, H); idFront(doc, x, y, W, H, e, company, logo); });
+    if (!group.length) doc.font('R').fontSize(12).fillColor(GRAY).text('No employees selected.', 40, 60);
+    newPage(); pageNote(doc, 'BACK — print on the reverse side (flip on long edge), or cut and glue behind the matching front');
+    group.forEach((e, n) => { const { x, y } = pos(n, true); cutMarks(doc, x, y, W, H); idBack(doc, x, y, W, H, e, company); });
+  }
   return toBuffer(doc);
 }
+
+function pageNote(doc, text) {
+  doc.font('R').fontSize(7).fillColor('#9ca3af').text(text, 0, 12, { width: doc.page.width, align: 'center', lineBreak: false });
+}
+function cutMarks(doc, x, y, w, h) {
+  doc.save().lineWidth(0.4).strokeColor('#cbd5e1').dash(2, { space: 2 }).rect(x - 3, y - 3, w + 6, h + 6).stroke().undash().restore();
+}
+/** diagonal construction "hazard" stripes inside a rectangle */
+function hazard(doc, x, y, w, h, c1 = ORANGE, c2 = NAVY) {
+  doc.save(); doc.rect(x, y, w, h).clip(); doc.rect(x, y, w, h).fill(c2);
+  for (let sx = x - h; sx < x + w + h; sx += 10) doc.polygon([sx, y + h], [sx + 5, y + h], [sx + 5 + h, y], [sx + h, y]).fill(c1);
+  doc.restore();
+}
+/** Shrink the font until the text fits in `maxLines` lines of `width`. */
+function fitText(doc, text, font, size, min, width, maxLines) {
+  doc.font(font);
+  for (let s = size; s >= min; s -= 0.5) {
+    doc.fontSize(s);
+    if (doc.heightOfString(text, { width }) <= s * 1.25 * maxLines) return s;
+  }
+  return min;
+}
+
+function idFront(doc, x, y, W, H, e, company, logo) {
+  const R = 9, pad = 10;
+  doc.save();
+  doc.roundedRect(x, y, W, H, R).clip();
+  doc.rect(x, y, W, H).fill('#ffffff');
+  // header
+  const hh = 70;
+  doc.rect(x, y, W, hh).fill(NAVY);
+  doc.save(); doc.rect(x, y, W, hh).clip();
+  doc.circle(x + W + 10, y - 6, 52).fillOpacity(0.08).fill('#ffffff');
+  doc.circle(x - 18, y + hh + 6, 40).fillOpacity(0.06).fill('#ffffff');
+  doc.restore(); doc.fillOpacity(1);
+  hazard(doc, x, y + hh, W, 5);
+  // company
+  let cx = x + pad;
+  if (logo) { try { doc.image(logo, cx, y + 9, { fit: [18, 18] }); cx += 22; } catch { /* ignore */ } }
+  else { doc.roundedRect(cx, y + 9, 18, 18, 4).fill(ORANGE); doc.font('B').fontSize(10).fillColor('#ffffff').text(initials(company.name || 'C').slice(0, 1), cx, y + 12.5, { width: 18, align: 'center', lineBreak: false }); cx += 22; }
+  const cw = x + W - pad - cx;
+  const cs = fitText(doc, company.name || 'Company', 'B', 8, 5.5, cw, 2);
+  doc.font('B').fontSize(cs).fillColor('#ffffff').text(company.name || 'Company', cx, y + (doc.heightOfString(company.name || 'Company', { width: cw }) > cs * 1.3 ? 8 : 13), { width: cw, lineGap: -1 });
+  doc.font('B').fontSize(5.5).fillColor(ORANGE).text('EMPLOYEE IDENTIFICATION CARD', x, y + 32, { width: W, align: 'center', characterSpacing: 0.6, lineBreak: false });
+  // photo
+  const ps = 62, px = x + (W - ps) / 2, py = y + 46;
+  doc.roundedRect(px - 3, py - 3, ps + 6, ps + 6, 10).fill('#ffffff');
+  doc.save(); doc.roundedRect(px, py, ps, ps, 8).clip();
+  if (isPdfImage(e.photo)) {
+    try { doc.image(e.photo, px, py, { cover: [ps, ps], align: 'center', valign: 'center' }); } catch { doc.rect(px, py, ps, ps).fill(LIGHT); }
+  } else {
+    doc.rect(px, py, ps, ps).fill('#e5e7eb');
+    doc.font('B').fontSize(22).fillColor(GRAY).text(initials(e.full_name), px, py + ps / 2 - 13, { width: ps, align: 'center', lineBreak: false });
+  }
+  doc.restore();
+  doc.roundedRect(px - 3, py - 3, ps + 6, ps + 6, 10).lineWidth(1.2).strokeColor(ORANGE).stroke();
+  // name + position
+  let ty = py + ps + 8;
+  const name = String(e.full_name || '').toUpperCase();
+  const ns = fitText(doc, name, 'B', 9.5, 6.5, W - 2 * pad, 2);
+  doc.font('B').fontSize(ns).fillColor(NAVY).text(name, x + pad, ty, { width: W - 2 * pad, align: 'center', lineGap: -1 });
+  ty = doc.y + 1;
+  doc.font('B').fontSize(6.3).fillColor(ORANGE).text(String(e.position_name || 'Worker').toUpperCase(), x + pad, ty, { width: W - 2 * pad, align: 'center', characterSpacing: 0.3, lineBreak: false, ellipsis: true });
+  // ID number pill
+  const pillW = W - 2 * pad - 14, pillY = y + H - 92;
+  doc.roundedRect(x + (W - pillW) / 2, pillY, pillW, 15, 7.5).fill(NAVY);
+  doc.font('R').fontSize(5).fillColor('#cbd5e1').text('ID NO.', x + (W - pillW) / 2 + 8, pillY + 5.2, { lineBreak: false });
+  doc.font('B').fontSize(8).fillColor('#ffffff').text(e.employee_code, x + (W - pillW) / 2, pillY + 3.6, { width: pillW - 8, align: 'right', lineBreak: false });
+  // QR
+  const qs = 56, qx = x + (W - qs) / 2, qy = y + H - 73;
+  doc.roundedRect(qx - 2, qy - 2, qs + 4, qs + 4, 4).lineWidth(0.6).strokeColor('#e5e7eb').stroke();
+  doc.image(e.qr, qx, qy, { fit: [qs, qs] });
+  doc.font('R').fontSize(4.6).fillColor(GRAY).text('Scan for time in / time out', x, qy + qs + 2.5, { width: W, align: 'center', lineBreak: false });
+  hazard(doc, x, y + H - 6, W, 6);
+  doc.restore();
+  doc.roundedRect(x, y, W, H, R).lineWidth(0.5).strokeColor('#d1d5db').stroke();
+}
+
+function idBack(doc, x, y, W, H, e, company) {
+  const R = 9, pad = 10, iw = W - 2 * pad;
+  doc.save();
+  doc.roundedRect(x, y, W, H, R).clip();
+  doc.rect(x, y, W, H).fill('#ffffff');
+  doc.rect(x, y, W, 22).fill(NAVY);
+  hazard(doc, x, y + 22, W, 3);
+  doc.font('B').fontSize(6.5).fillColor('#ffffff').text(company.name || 'Company', x + pad, y + 8, { width: iw, align: 'center', lineBreak: false, ellipsis: true });
+  let ty = y + 33;
+  const row = (labelText, value) => {
+    if (!value) return;
+    doc.font('B').fontSize(4.6).fillColor(ORANGE).text(labelText.toUpperCase(), x + pad, ty, { width: iw, characterSpacing: 0.4, lineBreak: false });
+    ty += 6.2;
+    doc.font('R').fontSize(6.4).fillColor('#111827').text(value, x + pad, ty, { width: iw, height: 16, ellipsis: true, lineGap: -0.5 });
+    ty = Math.min(doc.y, ty + 16) + 3.5;
+  };
+  row('Employee', `${e.full_name} • ${e.employee_code}`);
+  row('Employment', [label(e.employment_type), e.date_hired ? 'since ' + T.fmtDate(e.date_hired) : ''].filter(Boolean).join(' • '));
+  row('Date of birth', e.birthday ? T.fmtDate(e.birthday) : '');
+  row('Contact number', e.contact_number);
+  row('In case of emergency', [e.emergency_contact_name, e.emergency_contact_number].filter(Boolean).join(' — ') || '');
+  if (ty < y + H - 118) row('Address', e.address);
+  // signature
+  const sy = y + H - 92;
+  doc.moveTo(x + pad + 8, sy).lineTo(x + W - pad - 8, sy).lineWidth(0.5).strokeColor('#9ca3af').stroke();
+  doc.font('R').fontSize(4.8).fillColor(GRAY).text('Authorized signature', x, sy + 2.5, { width: W, align: 'center', lineBreak: false });
+  // notice
+  const ret = [company.address, company.contact_number].filter(Boolean).join(' • ');
+  doc.font('R').fontSize(4.6).fillColor(GRAY).text(`This card is company property and must be shown on site. If found, please return to ${company.name || 'the company'}${ret ? ': ' + ret : '.'}`, x + pad, sy + 11, { width: iw, align: 'center', height: 22, ellipsis: true, lineGap: -0.5 });
+  // barcode
+  if (e.barcode) { try { doc.image(e.barcode, x + pad, y + H - 46, { fit: [iw, 30], align: 'center' }); } catch { /* ignore */ } }
+  doc.font('R').fontSize(4.6).fillColor(GRAY).text('Valid only while employed', x, y + H - 14, { width: W, align: 'center', lineBreak: false });
+  hazard(doc, x, y + H - 6, W, 6);
+  doc.restore();
+  doc.roundedRect(x, y, W, H, R).lineWidth(0.5).strokeColor('#d1d5db').stroke();
+}
+
 const initials = (n) => String(n || '?').split(' ').filter(Boolean).map((s) => s[0]).slice(0, 2).join('').toUpperCase();
 const label = (s) => (s ? String(s).replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()) : '');
 
