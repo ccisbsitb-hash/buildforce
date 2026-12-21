@@ -6,24 +6,28 @@
  * Supabase projects, or the legacy HS256 JWT secret), then load the profile
  * to get the role. Deactivated accounts are rejected immediately.
  */
-const { jwtVerify, createRemoteJWKSet, decodeProtectedHeader } = require('jose');
+// jose v6 is an ES module: load it with import() so the function also starts on runtimes without require(esm).
+let josePromise = null;
+const loadJose = () => (josePromise ||= import('jose'));
 const db = require('./db');
 const { HttpError } = require('./errors');
 
 let jwks = null;
-function getJwks() {
+function getJwks({ createRemoteJWKSet }) {
   if (!jwks) jwks = createRemoteJWKSet(new URL(`${process.env.SUPABASE_URL}/auth/v1/.well-known/jwks.json`));
   return jwks;
 }
 
 async function verifyToken(token) {
+  const jose = await loadJose();
+  const { jwtVerify, decodeProtectedHeader } = jose;
   const { alg } = decodeProtectedHeader(token);
   if (alg === 'HS256') {
     const secret = process.env.SUPABASE_JWT_SECRET;
     if (!secret) throw new Error('HS256 token but SUPABASE_JWT_SECRET is not configured');
     return (await jwtVerify(token, new TextEncoder().encode(secret), { audience: 'authenticated' })).payload;
   }
-  return (await jwtVerify(token, getJwks(), { audience: 'authenticated' })).payload;
+  return (await jwtVerify(token, getJwks(jose), { audience: 'authenticated' })).payload;
 }
 
 async function authenticate(req, _res, next) {
