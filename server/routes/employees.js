@@ -114,7 +114,8 @@ router.post('/id-cards', async (req, res) => {
     });
   }
   await audit.log(req, 'employee.print_id', 'employee', null, `Printed ${employees.length} employee ID card(s)`).catch((err) => console.error('[id-cards] log:', err.message));
-  sendFile(res, await pdf.idCards({ company, employees }), 'employee-id-cards.pdf', 'application/pdf');
+  const { id_card_style: style } = await settingsLib.get('codes');
+  sendFile(res, await pdf.idCards({ company, employees, style }), 'employee-id-cards.pdf', 'application/pdf');
 });
 
 async function getOne(id) {

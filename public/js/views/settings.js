@@ -112,6 +112,11 @@ async function codes(box) {
     <p class="small muted">Each worker has a unique random code (not their name or ID) encoded both as a QR code and a Code-128 barcode. Regenerating a code makes the old ID card stop working.</p>
     <div class="filters mt"><input type="search" id="q" placeholder="Search workers…"><button class="btn" id="cards">${icon('card')} Print ID cards (selected)</button></div>
     <div id="cl"></div></div>
+    <div class="card mt">${roNote()}<h3>ID card design</h3><p class="small muted" style="margin-top:0">Used for every printed ID card. Each card has a front and a back (9 portrait or 8 landscape cards per A4 page).</p>
+      <form id="df" class="id-styles">${[['modern', 'Modern', 'Portrait • round photo'], ['classic', 'Classic', 'Portrait • construction stripes'], ['landscape', 'Landscape', 'Horizontal • like a company ID']].map(([v, t, d]) => `
+        <label class="id-style ${S.codes.id_card_style === v ? 'on' : ''}"><input type="radio" name="id_card_style" value="${v}" ${S.codes.id_card_style === v ? 'checked' : ''} ${ro() ? 'disabled' : ''}>
+          <span class="img"><img src="/img/id-${v}.png" alt="${t} ID card design" loading="lazy"></span><b>${t}</b><span class="small muted">${d}</span></label>`).join('')}</form>
+      ${saveBtn('save-style')}</div>
     <div class="card mt">${roNote()}<h3>Employee ID format</h3><form id="cf" class="row"><div class="field"><label>Employee ID prefix</label><input name="id_prefix" required pattern="[A-Z]{1,5}" maxlength="5" value="${esc(S.codes.id_prefix)}" style="width:120px" ${ro()}></div>
       <span class="small muted">New workers get IDs like <b>${esc(S.codes.id_prefix)}-0001</b>. Existing IDs are not changed.</span></form>${saveBtn('save-prefix')}</div>`;
   const sel = new Set();
@@ -144,6 +149,8 @@ async function codes(box) {
     busy(e.currentTarget, () => API.openPdf('/employees/id-cards', { method: 'POST', body: { employee_ids: ids.slice(0, 200) } }));
   });
   $('#save-prefix', box)?.addEventListener('click', (e) => save('codes', $('#cf', box), e.currentTarget));
+  $$('#df input', box).forEach((r) => r.addEventListener('change', () => $$('.id-style', box).forEach((l) => l.classList.toggle('on', l.contains(r) && r.checked))));
+  $('#save-style', box)?.addEventListener('click', (e) => save('codes', $('#df', box), e.currentTarget));
   draw();
 }
 

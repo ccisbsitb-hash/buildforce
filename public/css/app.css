@@ -315,3 +315,12 @@ h4 { margin-bottom: 8px; }
 .cred-box { display: grid; gap: 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 14px; }
 .cred-box > div { display: flex; flex-direction: column; gap: 2px; }
 .cred-box b { font-size: 20px; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--navy, #14213d); word-break: break-all; }
+
+.id-styles { display: flex; flex-wrap: wrap; gap: 12px; }
+.id-style { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 190px; padding: 12px; border: 2px solid #e5e7eb; border-radius: 12px; cursor: pointer; text-align: center; background: #fff; }
+.id-style:hover { border-color: #cbd5e1; }
+.id-style.on { border-color: var(--orange, #f97316); background: #fff7ed; }
+.id-style input { position: absolute; opacity: 0; pointer-events: none; }
+.id-style .img { height: 180px; display: flex; align-items: center; justify-content: center; }
+.id-style img { max-height: 180px; max-width: 166px; border-radius: 6px; box-shadow: 0 2px 8px rgba(15, 23, 42, .12); }
+@media (max-width: 640px) { .id-style { width: calc(50% - 6px); } .id-style .img { height: 140px; } .id-style img { max-height: 140px; } }

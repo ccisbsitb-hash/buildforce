@@ -32,7 +32,10 @@ const SPECS = {
     session_timeout_minutes: { type: 'int', min: 5, max: 1440 }, min_password_length: { type: 'int', min: 6, max: 32 },
     worker_can_request_leave: { type: 'bool' }, worker_can_download_payslips: { type: 'bool' },
   },
-  codes: { id_prefix: { type: 'string', required: true, pattern: /^[A-Z]{1,5}$/, patternMsg: 'ID prefix must be 1-5 capital letters' } },
+  codes: {
+    id_prefix: { type: 'string', pattern: /^[A-Z]{1,5}$/, patternMsg: 'ID prefix must be 1-5 capital letters' },
+    id_card_style: { type: 'enum', values: ['modern', 'classic', 'landscape'] },
+  },
   mobile: {
     github_repo: { type: 'string', max: 140, pattern: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, patternMsg: 'Use the format owner/repository' },
     apk_asset_name: { type: 'string', max: 100, pattern: /^[\w.-]+\.apk$/, patternMsg: 'APK file name must end with .apk' },
