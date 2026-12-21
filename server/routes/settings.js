@@ -34,7 +34,7 @@ const SPECS = {
   },
   codes: {
     id_prefix: { type: 'string', pattern: /^[A-Z]{1,5}$/, patternMsg: 'ID prefix must be 1-5 capital letters' },
-    id_card_style: { type: 'enum', values: ['modern', 'classic', 'landscape'] },
+    id_card_style: { type: 'enum', values: ['official', 'modern', 'classic', 'landscape'] },
   },
   mobile: {
     github_repo: { type: 'string', max: 140, pattern: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, patternMsg: 'Use the format owner/repository' },

@@ -36,7 +36,7 @@ const DEFAULTS = {
     worker_can_request_leave: true,
     worker_can_download_payslips: true,
   },
-  codes: { id_prefix: 'CW', id_card_style: 'modern' }, // id_card_style: modern | classic | landscape
+  codes: { id_prefix: 'CW', id_card_style: 'official' }, // id_card_style: official | modern | classic | landscape
   mobile: {
     github_repo: '',                 // e.g. mycompany/buildforce
     apk_asset_name: 'buildforce.apk',

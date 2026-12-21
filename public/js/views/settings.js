@@ -113,7 +113,7 @@ async function codes(box) {
     <div class="filters mt"><input type="search" id="q" placeholder="Search workers…"><button class="btn" id="cards">${icon('card')} Print ID cards (selected)</button></div>
     <div id="cl"></div></div>
     <div class="card mt">${roNote()}<h3>ID card design</h3><p class="small muted" style="margin-top:0">Used for every printed ID card. Each card has a front and a back (9 portrait or 8 landscape cards per A4 page).</p>
-      <form id="df" class="id-styles">${[['modern', 'Modern', 'Portrait • round photo'], ['classic', 'Classic', 'Portrait • construction stripes'], ['landscape', 'Landscape', 'Horizontal • like a company ID']].map(([v, t, d]) => `
+      <form id="df" class="id-styles">${[['official', 'Official', 'Portrait • government-style'], ['modern', 'Modern', 'Portrait • round photo'], ['classic', 'Classic', 'Portrait • construction stripes'], ['landscape', 'Landscape', 'Horizontal • like a company ID']].map(([v, t, d]) => `
         <label class="id-style ${S.codes.id_card_style === v ? 'on' : ''}"><input type="radio" name="id_card_style" value="${v}" ${S.codes.id_card_style === v ? 'checked' : ''} ${ro() ? 'disabled' : ''}>
           <span class="img"><img src="/img/id-${v}.png" alt="${t} ID card design" loading="lazy"></span><b>${t}</b><span class="small muted">${d}</span></label>`).join('')}</form>
       ${saveBtn('save-style')}</div>

@@ -242,6 +242,7 @@ async function employeeProfile({ company, e, photo, qr, barcode }) {
  * Without a duplex printer: print both pages, cut along the dotted lines, glue back to back, laminate.
  */
 const ID_STYLES = {
+  official: { landscape: false, front: (...a) => idFrontGov(...a), back: (...a) => idBackGov(...a) },
   classic: { landscape: false, front: (...a) => idFront(...a), back: (...a) => idBack(...a) },
   modern: { landscape: false, front: (...a) => idFrontModern(...a), back: (...a) => idBackModern(...a) },
   landscape: { landscape: true, front: (...a) => idFrontWide(...a), back: (...a) => idBackWide(...a) },
@@ -384,6 +385,154 @@ function idBack(doc, x, y, W, H, e, company) {
   hazard(doc, x, y + H - 6, W, 6);
   doc.restore();
   doc.roundedRect(x, y, W, H, R).lineWidth(0.5).strokeColor('#d1d5db').stroke();
+}
+
+// ---------------------------------------------------------------- OFFICIAL (government-style, portrait)
+/**
+ * Light security background (fine wavy lines + rosette, like printed IDs).
+ * Uses the pre-rendered image server/assets/security-bg.png, embedded ONCE per PDF and reused on
+ * every card (keeps big batches small). Falls back to drawing the pattern if the image is missing.
+ */
+let secBgBuf;
+function securityBg(doc, x, y, W, H) {
+  if (secBgBuf === undefined) {
+    try { secBgBuf = require('fs').readFileSync(path.join(__dirname, '..', 'assets', 'security-bg.png')); } catch { secBgBuf = null; }
+  }
+  if (secBgBuf) {
+    try {
+      if (!doc._idSecBg) doc._idSecBg = doc.openImage(secBgBuf);
+      doc.save(); doc.rect(x, y, W, H).clip(); doc.image(doc._idSecBg, x, y, { width: W, height: H }); doc.restore();
+      return;
+    } catch { /* fall back to vector pattern */ }
+  }
+  securityPattern(doc, x, y, W, H);
+}
+/** The vector pattern (also used to generate security-bg.png). */
+function securityPattern(doc, x, y, W, H) {
+  doc.save(); doc.rect(x, y, W, H).clip();
+  doc.rect(x, y, W, H).fill('#fbfcfe');
+  doc.lineWidth(0.35);
+  for (let k = 0; k < 30; k++) {
+    const y0 = y + k * (H / 28);
+    doc.moveTo(x, y0);
+    for (let t = 0; t <= W; t += 3) doc.lineTo(x + t, y0 + 3.2 * Math.sin(t / 6.5 + k * 0.7));
+    doc.strokeColor(k % 2 ? '#dbe5f1' : '#f6dcc8').stroke();
+  }
+  const cx = x + W / 2, cy = y + H * 0.56, R = W * 0.36;
+  for (let r = 0; r < 4; r++) {
+    for (let t = 0; t <= Math.PI * 2 + 0.01; t += 0.05) {
+      const rr = R - r * 7 + 5 * Math.sin(12 * t + r);
+      const px = cx + rr * Math.cos(t), py = cy + rr * Math.sin(t);
+      if (t === 0) doc.moveTo(px, py); else doc.lineTo(px, py);
+    }
+    doc.strokeColor('#e3e9f2').stroke();
+  }
+  doc.restore();
+}
+function govHeader(doc, x, y, W, company, logo, compact) {
+  const pad = 8;
+  let tx = x + pad;
+  const ls = compact ? 14 : 20;
+  if (logo) { try { doc.image(logo, tx, y + 6, { fit: [ls, ls] }); tx += ls + 4; } catch { /* ignore */ } }
+  else { doc.circle(tx + ls / 2, y + 6 + ls / 2, ls / 2).fill(NAVY); doc.font('B').fontSize(compact ? 7 : 9.5).fillColor('#ffffff').text(initials(company.name || 'C').slice(0, 1), tx, y + 6 + ls / 2 - (compact ? 4 : 5.5), { width: ls, align: 'center', lineBreak: false }); tx += ls + 4; }
+  const tw = x + W - pad - tx;
+  const name = String(company.name || 'Company').toUpperCase();
+  doc.font('B').fontSize(fitText(doc, name, 'B', compact ? 6.5 : 7.5, 5, tw, 1)).fillColor(NAVY).text(name, tx, y + (compact ? 9 : 8), { width: tw, lineBreak: false, ellipsis: true });
+  if (!compact) {
+    const sub = [company.address, company.contact_number].filter(Boolean).join(' • ') || 'Attendance & Payroll';
+    doc.font('R').fontSize(4.1).fillColor(GRAY).text(sub, tx, y + 17.5, { width: tw, height: 11, ellipsis: true, lineGap: -0.8 });
+  }
+  const ry = y + (compact ? 24 : 32);
+  doc.rect(x, ry, W, 1.6).fill(NAVY); doc.rect(x, ry + 1.6, W, 1).fill(ORANGE);
+  return ry + 2.6;
+}
+function govField(doc, labelText, value, fx, fy, fw, size = 7.2) {
+  doc.font('R').fontSize(3.9).fillColor('#64748b').text(labelText, fx, fy, { width: fw, lineBreak: false, ellipsis: true });
+  const v = String(value || '—');
+  doc.font('B').fontSize(fitText(doc, v, 'B', size, 4.8, fw, 1)).fillColor('#0f172a').text(v, fx, fy + 4.8, { width: fw, lineBreak: false, ellipsis: true });
+}
+function splitName(e) {
+  const last = e.last_name || String(e.full_name || '').split(' ').slice(-1)[0] || '';
+  const given = e.first_name || String(e.full_name || '').split(' ').slice(0, -1).join(' ') || '';
+  return { last: [last, e.suffix].filter(Boolean).join(' ').toUpperCase(), given: given.toUpperCase(), middle: String(e.middle_name || '').toUpperCase() };
+}
+function idFrontGov(doc, x, y, W, H, e, company, logo) {
+  const R = 7, pad = 8;
+  doc.save(); doc.roundedRect(x, y, W, H, R).clip();
+  securityBg(doc, x, y, W, H);
+  let cy = govHeader(doc, x, y, W, company, logo, false);
+  doc.font('B').fontSize(5.6).fillColor(NAVY).text('EMPLOYEE IDENTIFICATION CARD', x, cy + 4, { width: W, align: 'center', characterSpacing: 0.5, lineBreak: false });
+  doc.font('R').fontSize(3.9).fillColor(GRAY).text('Kard ng Pagkakakilanlan ng Empleyado', x, cy + 11.5, { width: W, align: 'center', lineBreak: false });
+  // photo (passport style, left) + names (right)
+  const py = cy + 20, pw = 58, ph = 70;
+  doc.rect(x + pad - 1, py - 1, pw + 2, ph + 2).fill('#ffffff');
+  doc.save(); doc.rect(x + pad, py, pw, ph).clip();
+  if (isPdfImage(e.photo)) { try { doc.image(e.photo, x + pad, py, { cover: [pw, ph], align: 'center', valign: 'center' }); } catch { doc.rect(x + pad, py, pw, ph).fill(LIGHT); } }
+  else { doc.rect(x + pad, py, pw, ph).fill('#e2e8f0'); doc.font('B').fontSize(20).fillColor('#94a3b8').text(initials(e.full_name), x + pad, py + ph / 2 - 12, { width: pw, align: 'center', lineBreak: false }); }
+  doc.restore();
+  doc.rect(x + pad - 1, py - 1, pw + 2, ph + 2).lineWidth(0.6).strokeColor('#94a3b8').stroke();
+  const n = splitName(e), fx = x + pad + pw + 6, fw = x + W - pad - fx;
+  govField(doc, 'Apelyido / Last Name', n.last, fx, py, fw, 8);
+  govField(doc, 'Mga Pangalan / Given Names', n.given, fx, py + 17, fw, 7.5);
+  govField(doc, 'Gitnang Apelyido / Middle Name', n.middle || '—', fx, py + 34, fw, 7);
+  govField(doc, 'Kaarawan / Date of Birth', e.birthday ? T.fmtDate(e.birthday).toUpperCase() : '—', fx, py + 51, fw, 6.2);
+  // position + employment rows
+  let ry = py + ph + 7;
+  govField(doc, 'Posisyon / Position', String(e.position_name || 'Worker').toUpperCase(), x + pad, ry, W - 2 * pad, 7.5);
+  ry += 17;
+  const half = (W - 2 * pad - 6) / 2;
+  govField(doc, 'Uri / Employment Type', label(e.employment_type).toUpperCase(), x + pad, ry, half, 6);
+  govField(doc, 'Petsa ng Pagpasok / Date Hired', e.date_hired ? T.fmtDate(e.date_hired).toUpperCase() : '—', x + pad + half + 6, ry, half, 6);
+  ry += 17;
+  govField(doc, 'Petsa ng Pagbigay / Date Issued', T.fmtDate(T.today()).toUpperCase(), x + pad, ry, half, 6);
+  govField(doc, 'Bisa / Validity', 'WHILE EMPLOYED', x + pad + half + 6, ry, half, 6);
+  // holder signature
+  const sy = y + H - 44;
+  doc.moveTo(x + pad + 14, sy).lineTo(x + W - pad - 14, sy).lineWidth(0.5).strokeColor('#475569').stroke();
+  doc.font('R').fontSize(3.9).fillColor('#64748b').text('Lagda ng May-ari / Holder\'s Signature', x, sy + 2, { width: W, align: 'center', lineBreak: false });
+  // ID number band
+  doc.rect(x, y + H - 28, W, 28).fill(NAVY);
+  doc.rect(x, y + H - 28, W, 1.2).fill(ORANGE);
+  doc.font('R').fontSize(4.2).fillColor('#cbd5e1').text('ID NUMBER', x, y + H - 23, { width: W, align: 'center', characterSpacing: 0.8, lineBreak: false });
+  doc.font('B').fontSize(11).fillColor('#ffffff').text(e.employee_code, x, y + H - 17, { width: W, align: 'center', characterSpacing: 1, lineBreak: false });
+  doc.restore();
+  doc.roundedRect(x, y, W, H, R).lineWidth(0.5).strokeColor('#94a3b8').stroke();
+}
+function idBackGov(doc, x, y, W, H, e, company, logo) {
+  const R = 7, pad = 8, iw = W - 2 * pad;
+  doc.save(); doc.roundedRect(x, y, W, H, R).clip();
+  securityBg(doc, x, y, W, H);
+  let ry = govHeader(doc, x, y, W, company, logo, true) + 6;
+  const half = (iw - 6) / 2;
+  govField(doc, 'Kasarian / Sex', label(e.gender).toUpperCase() || '—', x + pad, ry, half, 6.2);
+  govField(doc, 'Telepono / Contact No.', e.contact_number || '—', x + pad + half + 6, ry, half, 6.2);
+  ry += 16;
+  doc.font('R').fontSize(3.9).fillColor('#64748b').text('Tirahan / Address', x + pad, ry, { width: iw, lineBreak: false });
+  doc.font('B').fontSize(5.8).fillColor('#0f172a').text(String(e.address || '—').toUpperCase(), x + pad, ry + 4.8, { width: iw, height: 15, ellipsis: true, lineGap: -0.5 });
+  ry += 22;
+  doc.font('B').fontSize(4.3).fillColor(ORANGE).text('IN CASE OF EMERGENCY, PLEASE NOTIFY', x + pad, ry, { width: iw, characterSpacing: 0.3, lineBreak: false });
+  ry += 7;
+  govField(doc, 'Pangalan / Name', String(e.emergency_contact_name || '—').toUpperCase(), x + pad, ry, half, 6);
+  govField(doc, 'Telepono / Contact No.', e.emergency_contact_number || '—', x + pad + half + 6, ry, half, 6);
+  ry += 18;
+  // QR + barcode block
+  const qs = 50;
+  doc.rect(x + pad - 2, ry - 2, iw + 4, qs + 4).fill('#ffffff');
+  doc.image(e.qr, x + pad, ry, { fit: [qs, qs] });
+  const tx = x + pad + qs + 5, tw = x + W - pad - tx;
+  doc.font('B').fontSize(5.4).fillColor(NAVY).text('ATTENDANCE CODE', tx, ry + 6, { width: tw, lineBreak: false });
+  doc.font('R').fontSize(4.4).fillColor(GRAY).text('Scan the QR code or barcode at the site scanner for TIME IN and TIME OUT.', tx, ry + 14, { width: tw, lineGap: -0.5 });
+  doc.font('B').fontSize(5.4).fillColor('#0f172a').text(e.employee_code, tx, ry + 38, { width: tw, lineBreak: false });
+  ry += qs + 6;
+  if (e.barcode) { doc.rect(x + pad - 2, ry - 1, iw + 4, 26).fill('#ffffff'); try { doc.image(e.barcode, x + pad, ry, { fit: [iw, 24], align: 'center' }); } catch { /* ignore */ } }
+  // authorized signature + notice
+  const sy = y + H - 30;
+  doc.moveTo(x + W / 2 - 34, sy).lineTo(x + W / 2 + 34, sy).lineWidth(0.5).strokeColor('#475569').stroke();
+  doc.font('R').fontSize(3.9).fillColor('#64748b').text('Authorized Signature', x, sy + 2, { width: W, align: 'center', lineBreak: false });
+  doc.font('R').fontSize(3.9).fillColor(GRAY).text(`This card is the property of ${company.name || 'the company'} and is non-transferable. If found, please return to the company office.`, x + pad, sy + 8, { width: iw, align: 'center', height: 12, ellipsis: true, lineGap: -0.6 });
+  doc.rect(x, y + H - 3, W, 3).fill(NAVY);
+  doc.restore();
+  doc.roundedRect(x, y, W, H, R).lineWidth(0.5).strokeColor('#94a3b8').stroke();
 }
 
 // ---------------------------------------------------------------- MODERN (portrait)
